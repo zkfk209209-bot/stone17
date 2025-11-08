@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>돌다리 건너기 게임</title>
+<style>
+/* === 기본 스타일 === */
+:root{
+  --pond-top:#bfe9ff; --pond-bottom:#7fc8ff;
+  --land:#6dbb63; --stone:#bfa78f; --stone-dark:#9e8568;
+}
+*{box-sizing:border-box}
+body{
+  margin:0; font-family:"Noto Sans KR", sans-serif; background:linear-gradient(#eaf8ff,#dff6ff);
+  display:flex; flex-direction:column; align-items:center; min-height:100vh;
+}
+h1{ margin:18px 0 6px; font-size:28px; text-align:center; }
+.game{
+  width:100%; max-width:1100px; height:620px; position:relative;
+  background: linear-gradient(to bottom, var(--pond-top) 0%, var(--pond-bottom) 55%);
+  border-radius:14px; overflow:hidden; box-shadow:0 12px 40px rgba(20,60,100,0.12);
+}
+.land{
+  position:absolute; top:0; bottom:0; width:140px; background:linear-gradient(#9bd07a,#5fa44f);
+  z-index:50; display:flex; align-items:center; justify-content:center;
+}
+.land.left{ left:0; border-right:8px solid rgba(0,0,0,0.06); }
+.land.right{ right:0; border-left:8px solid rgba(0,0,0,0.06); }
+
+/* 연못 파도 */
+.wave{
+  position:absolute; left:-40%; right:-40%; height:70%; bottom:-6%;
+  background: radial-gradient(circle at 10% 40%, rgba(255,255,255,0.08), transparent 18%),
+              radial-gradient(circle at 80% 70%, rgba(255,255,255,0.05), transparent 16%);
+  animation:wave 9s linear infinite; opacity:0.9;
+}
+.wave.w2{ animation-duration:13s; bottom:-12%; opacity:0.7; transform:scale(1.1) }
+@keyframes wave{ 0%{transform:translateX(0)} 100%{transform:translateX(40%)} }
+
+/* 돌다리 */
+.stones{
+  position:absolute; left:170px; right:170px; top:140px; height:300px;
+  display:grid; grid-template-columns:repeat(6,1fr); grid-template-rows:1fr 1fr;
+  gap:28px 22px; align-items:center; justify-items:center; z-index:40;
+}
+.stone{
+  width:120px; height:72px; background:linear-gradient(180deg,var(--stone),var(--stone-dark));
+  border-radius:50% 40% 55% 45% / 60% 45% 55% 40%;
+  display:flex; align-items:center; justify-content:center;
+  font-weight:800; color:#2b2b2b; text-align:center;
+  cursor:pointer; user-select:none; transition:.3s;
+}
+.stone.hidden{visibility:hidden;}
+.stone.broken{ filter:grayscale(.6) opacity:.45; transform:rotate(-10deg) scale(.96); }
+
+/* 남자아이 */
+.kid{
+  position:absolute; width:100px; height:160px; left:40px; bottom:120px;
+  transition:left .6s ease, bottom .6s ease;
+  z-index:70;
+}
+.kid .head{width:70px;height:70px;background:#ffd8b5;border-radius:50%;position:absolute;top:0;left:15px;}
+.kid .hair{width:70px;height:25px;background:#3b2f2f;border-radius:20px 20px 10px 10px;position:absolute;top:-5px;left:15px;}
+.kid .eye{width:7px;height:7px;background:#111;border-radius:50%;position:absolute;top:30px;}
+.kid .eye.left{left:30px;} .kid .eye.right{right:30px;}
+.kid .mouth{width:20px;height:5px;border-bottom:3px solid #8b3b2b;border-radius:0 0 12px 12px;position:absolute;top:50px;left:35px;}
+.kid .body{width:60px;height:70px;background:#4fa6f0;border-radius:10px;position:absolute;top:70px;left:20px;}
+.kid .pants{width:60px;height:35px;background:#2e6fb8;position:absolute;top:140px;left:20px;border-radius:8px;}
+.kid .legL,.kid .legR{width:16px;height:28px;background:#ffd8b5;position:absolute;top:175px;}
+.kid .legL{left:30px;} .kid .legR{right:30px;}
+
+/* UI */
+.ui{position:absolute;left:170px;right:170px;top:18px;display:flex;justify-content:space-between;align-items:center;z-index:80;}
+.wordBox{background:#fff;padding:10px 16px;border-radius:10px;box-shadow:0 8px 18px rgba(10,30,60,0.08);}
+.wordBox .word{font-size:22px;font-weight:800;color:#0b3b66;}
+.timer{background:#fff;padding:10px 14px;border-radius:10px;font-weight:800;}
+
+/* Overlay */
+.overlay{position:absolute;inset:0;display:none;align-items:center;justify-content:center;z-index:200;}
+.overlay.show{display:flex;}
+.banner{background:#fff;padding:30px;border-radius:12px;text-align:center;}
+</style>
+</head>
+<body>
+<h1>돌다리 건너기 게임</h1>
+<div class="game">
+  <div class="land left"></div>
+  <div class="land right"></div>
+  <div class="wave"></div><div class="wave w2"></div>
+
+  <div class="ui">
+    <div class="wordBox">영단어: <span class="word" id="currentWord">--</span></div>
+    <div class="timer" id="timer">60</div>
+  </div>
+
+  <div class="stones" id="stones"></div>
+
+  <div class="kid" id="kid">
+    <div class="hair"></div><div class="head"></div>
+    <div class="eye left"></div><div class="eye right"></div>
+    <div class="mouth"></div>
+    <div class="body"></div><div class="pants"></div>
+  </div>
+
+  <div class="overlay" id="overlay">
+    <div class="banner">
+      <h2 id="bannerTitle"></h2>
+      <p id="bannerText"></p>
+      <button onclick="startGame()">다시 시작</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const WORD_POOL = [
+  {w:"apple",a:"사과"}, {w:"dog",a:"강아지"}, {w:"sun",a:"태양"},
+  {w:"moon",a:"달"}, {w:"book",a:"책"}, {w:"car",a:"자동차"},
+  {w:"tree",a:"나무"}, {w:"fish",a:"물고기"}, {w:"flower",a:"꽃"}
+];
+let TOTAL_Q = 6, currentQ=0, timeLeft=60, timer=null;
+const stonesEl=document.getElementById('stones');
+const wordEl=document.getElementById('currentWord');
+const timerEl=document.getElementById('timer');
+const kid=document.getElementById('kid');
+const overlay=document.getElementById('overlay');
+const bannerTitle=document.getElementById('bannerTitle');
+const bannerText=document.getElementById('bannerText');
+let questions=[];
+
+/* ---------- 초기 돌다리 생성 ---------- */
+function buildStones(){
+  stonesEl.innerHTML='';
+  for(let r=0;r<2;r++){
+    for(let c=0;c<6;c++){
+      const s=document.createElement('div');
+      s.className='stone';
+      s.dataset.row=r; s.dataset.col=c;
+      s.textContent='-';
+      s.onclick=()=>onStoneClick(s);
+      stonesEl.appendChild(s);
+    }
+  }
+}
+
+/* ---------- 게임 시작 ---------- */
+function startGame(){
+  overlay.classList.remove('show');
+  clearInterval(timer);
+  timeLeft=60; timerEl.textContent=timeLeft;
+  currentQ=0;
+  buildStones();
+  questions=shuffle(WORD_POOL).slice(0,TOTAL_Q);
+  showQuestion();
+  placeKidLeft();
+  timer=setInterval(()=>{
+    timeLeft--; timerEl.textContent=timeLeft;
+    if(timeLeft<=0){ showEnd(false,"시간 초과!"); clearInterval(timer); }
+  },1000);
+}
+
+/* ---------- 아이 위치 ---------- */
+function placeKidLeft(){
+  kid.style.left='40px';
+  kid.style.bottom='120px';
+}
+
+/* ---------- 보기 표시 ---------- */
+function showQuestion(){
+  const stones=document.querySelectorAll('.stone');
+  stones.forEach(s=>s.classList.add('hidden'));
+  const col=currentQ;
+  const correctRow=Math.floor(Math.random()*2);
+  const correctStone=document.querySelector(`.stone[data-col="${col}"][data-row="${correctRow}"]`);
+  const wrongStone=document.querySelector(`.stone[data-col="${col}"][data-row="${1-correctRow}"]`);
+  const q=questions[currentQ];
+  wordEl.textContent=q.w;
+  correctStone.textContent=q.a;
+  wrongStone.textContent=shuffle(WORD_POOL)[0].a;
+  correctStone.dataset.answer='true';
+  wrongStone.dataset.answer='false';
+  correctStone.classList.remove('hidden');
+  wrongStone.classList.remove('hidden');
+}
+
+/* ---------- 클릭 처리 ---------- */
+function onStoneClick(s){
+  const col=parseInt(s.dataset.col);
+  if(col!==currentQ)return;
+  moveKidToStone(s);
+  const correct=s.dataset.answer==='true';
+  setTimeout(()=>{
+    if(correct){
+      bannerTitle.textContent="Correct!";
+      bannerText.textContent="";
+      overlay.classList.add('show');
+      setTimeout(()=>overlay.classList.remove('show'),600);
+      currentQ++;
+      if(currentQ>=TOTAL_Q){
+        moveKidRight();
+      }else{
+        showQuestion();
+      }
+    }else{
+      s.classList.add('broken');
+      bannerTitle.textContent="Lose";
+      bannerText.textContent="연못에 빠졌어요!";
+      overlay.classList.add('show');
+    }
+  },500);
+}
+
+/* ---------- 아이 이동 ---------- */
+function moveKidToStone(stone){
+  const rect=stone.getBoundingClientRect();
+  const gameRect=stonesEl.getBoundingClientRect();
+  const left=(rect.left-gameRect.left)+rect.width/2-50;
+  const bottom=(gameRect.bottom-rect.bottom)+160;
+  kid.style.left=left+'px';
+  kid.style.bottom=bottom+'px';
+}
+
+/* ---------- 승리 시 ---------- */
+function moveKidRight(){
+  kid.style.left='900px';
+  kid.style.bottom='120px';
+  setTimeout(()=>showEnd(true,"Clear!!"),1000);
+}
+
+/* ---------- 결과 ---------- */
+function showEnd(isWin,msg){
+  bannerTitle.textContent=isWin?"Clear!!":"Lose";
+  bannerText.textContent=msg;
+  overlay.classList.add('show');
+}
+
+/* ---------- 유틸 ---------- */
+function shuffle(arr){return arr.sort(()=>Math.random()-0.5);}
+
+/* 시작 */
+startGame();
+</script>
+</body>
+</html>
